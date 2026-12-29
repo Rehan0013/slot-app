@@ -56,11 +56,13 @@ jobs:
 
       - name: Resolve release metadata and environment
         shell: bash
+        env:
+          INPUT_TAG_NAME: ${{ inputs.tag_name }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
-          elif [[ -n "${{ inputs.tag_name }}" ]]; then
-            TAG="${{ inputs.tag_name }}"
+          elif [[ -n "${INPUT_TAG_NAME}" ]]; then
+            TAG="${INPUT_TAG_NAME}"
           else
             TAG="v1.0.${GITHUB_RUN_NUMBER}"
           fi
@@ -76,13 +78,10 @@ jobs:
             echo "APP_VERSION_CODE=${GITHUB_RUN_NUMBER}"
           } >> "$GITHUB_ENV"
 
-          cat << 'EOF' > .env
-          EXPO_PUBLIC_API_URL=https://slot12.vercel.app
-          EXPO_PUBLIC_ALLOW_CLEARTEXT=false
-          EOF
+          printf 'EXPO_PUBLIC_API_URL=%s\nEXPO_PUBLIC_ALLOW_CLEARTEXT=%s\n' \
+            "https://slot12.vercel.app" "false" > .env
 
       - name: Configure optional release keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -90,13 +89,15 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
-          {
-            echo "RELEASE_STORE_FILE=release.keystore"
-            echo "RELEASE_STORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}"
-            echo "RELEASE_KEY_ALIAS=${ANDROID_KEY_ALIAS}"
-            echo "RELEASE_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}"
-          } >> "$GITHUB_ENV"
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+            {
+              echo "RELEASE_STORE_FILE=release.keystore"
+              echo "RELEASE_STORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}"
+              echo "RELEASE_KEY_ALIAS=${ANDROID_KEY_ALIAS}"
+              echo "RELEASE_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}"
+            } >> "$GITHUB_ENV"
+          fi
 
       - name: Build Android Release APK
         shell: bash
